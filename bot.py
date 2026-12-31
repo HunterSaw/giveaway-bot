@@ -287,6 +287,9 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         channel_id = int(data.split(":")[1])
         await handle_channel_selection(query, user.id, channel_id)
 
+    elif data == "add_custom_channel":
+        await start_add_custom_channel(query, user.id)
+
     # Broadcast
     elif data.startswith("broadcast_confirm:"):
         target = data.split(":")[1]
@@ -591,15 +594,19 @@ async def handle_giveaway_setting(query, user_id: int, data: str):
 
     elif setting == "channel":
         channels = db.get_channels()
-        if not channels:
-            await query.answer("Нет доступных каналов. Добавьте канал в админ-панели.", show_alert=True)
-            return
         keyboard = []
         for ch in channels:
             keyboard.append([InlineKeyboardButton(ch['channel_title'] or f"@{ch['channel_username']}", callback_data=f"select_channel:{ch['channel_id']}")])
+        
+        # Add button to add custom channel
+        keyboard.append([InlineKeyboardButton("➕ Добавить свой канал", callback_data="add_custom_channel")])
         keyboard.append([InlineKeyboardButton("🔙 Назад", callback_data="create_giveaway")])
+        
+        text = "📢 <b>Выберите канал для публикации:</b>\n\n"
+        if not channels:
+            text += "ℹ️ У вас пока нет сохранённых каналов. Нажмите кнопку ниже, чтобы добавить свой."
         await query.edit_message_text(
-            "📢 <b>Выберите канал для публикации:</b>",
+            text,
             reply_markup=InlineKeyboardMarkup(keyboard),
             parse_mode=ParseMode.HTML
         )
@@ -621,6 +628,23 @@ async def handle_channel_selection(query, user_id: int, channel_id: int):
         draft['channel_id'] = ch['channel_id']
         draft['channel_username'] = ch['channel_username']
         await show_giveaway_draft(query, user_id)
+
+
+async def start_add_custom_channel(query, user_id: int):
+    """Start adding custom channel for giveaway"""
+    draft = giveaway_drafts.get(user_id)
+    if not draft:
+        await query.answer("Сессия истекла", show_alert=True)
+        return
+    
+    await query.edit_message_text(
+        "📢 <b>Добавление вашего канала</b>\n\n"
+        "Перешлите любое сообщение из канала <b>или</b> введите @username канала.\n\n"
+        "⚠️ <b>Важно:</b> Бот должен быть администратором в канале с правом \"Отправка сообщений\".",
+        reply_markup=get_back_keyboard("create_giveaway"),
+        parse_mode=ParseMode.HTML
+    )
+    user_awaiting[user_id] = 'add_custom_channel'
 
 
 async def confirm_create_giveaway(query, user_id: int):
@@ -990,6 +1014,62 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         db.add_channel(channel_id, channel_username, channel_title, user.id, True)
         user_awaiting.pop(user.id, None)
         await update.message.reply_text(f"✅ Канал @{channel_username or channel_id} добавлен!", reply_markup=get_admin_keyboard())
+
+    elif awaiting == 'add_custom_channel':
+        # Try to get channel from forwarded message or username (for giveaway creation)
+        channel_id = None
+        channel_username = None
+        channel_title = None
+
+        if update.message.forward_from_chat:
+            chat = update.message.forward_from_chat
+            if chat.type == 'channel':
+                channel_id = chat.id
+                channel_username = chat.username
+                channel_title = chat.title
+        elif text.startswith('@'):
+            channel_username = text[1:]
+            try:
+                chat = await context.bot.get_chat(text)
+                channel_id = chat.id
+                channel_title = chat.title
+            except Exception:
+                pass
+        elif text.lstrip('-').isdigit():
+            channel_id = int(text)
+            try:
+                chat = await context.bot.get_chat(channel_id)
+                channel_username = chat.username
+                channel_title = chat.title
+            except Exception:
+                pass
+
+        if not channel_id:
+            await update.message.reply_text("❌ Не удалось определить канал. Перешлите сообщение из канала или введите @username")
+            return
+
+        # Check bot is admin
+        try:
+            member = await context.bot.get_chat_member(channel_id, context.bot.id)
+            if member.status not in ['administrator', 'creator']:
+                await update.message.reply_text("⚠️ Бот не является админом в этом канале. Добавьте бота как админа с правом \"Отправка сообщений\".")
+                return
+        except Exception:
+            await update.message.reply_text("❌ Не удалось проверить права бота")
+            return
+
+        # Save to current giveaway draft (not to database permanently)
+        draft = giveaway_drafts.get(user.id)
+        if draft:
+            draft['channel_id'] = channel_id
+            draft['channel_username'] = channel_username
+            user_awaiting.pop(user.id, None)
+            await update.message.reply_text(
+                f"✅ Канал @{channel_username or channel_id} выбран для розыгрыша!",
+                reply_markup=get_giveaway_creation_keyboard()
+            )
+        else:
+            await update.message.reply_text("❌ Сессия создания розыгрыша истекла. Начните заново.", reply_markup=get_main_keyboard(user.id))
 
     elif awaiting == 'broadcast_message':
         broadcast_data[user.id]['message'] = text
