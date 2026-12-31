@@ -44,6 +44,8 @@ logger = logging.getLogger(__name__)
 # Temporary storage for giveaway creation
 giveaway_drafts: Dict[int, Dict] = {}
 broadcast_data: Dict[int, Dict] = {}
+# User awaiting states (user_id -> awaiting_type)
+user_awaiting: Dict[int, str] = {}
 
 
 async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -162,6 +164,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif data == "cancel_create":
         giveaway_drafts.pop(user.id, None)
+        user_awaiting.pop(user.id, None)
         await query.edit_message_text(
             "❌ Создание розыгрыша отменено.",
             reply_markup=get_main_keyboard(user.id),
@@ -556,8 +559,7 @@ async def handle_giveaway_setting(query, user_id: int, data: str):
             reply_markup=get_back_keyboard("create_giveaway"),
             parse_mode=ParseMode.HTML
         )
-        context = query.get_bot().get_context()
-        context.user_data['awaiting'] = 'prize'
+        user_awaiting[user_id] = 'prize'
 
     elif setting == "description":
         await query.edit_message_text(
@@ -565,8 +567,7 @@ async def handle_giveaway_setting(query, user_id: int, data: str):
             reply_markup=get_back_keyboard("create_giveaway"),
             parse_mode=ParseMode.HTML
         )
-        context = query.get_bot().get_context()
-        context.user_data['awaiting'] = 'description'
+        user_awaiting[user_id] = 'description'
 
     elif setting == "winners":
         await query.edit_message_text(
@@ -574,8 +575,7 @@ async def handle_giveaway_setting(query, user_id: int, data: str):
             reply_markup=get_back_keyboard("create_giveaway"),
             parse_mode=ParseMode.HTML
         )
-        context = query.get_bot().get_context()
-        context.user_data['awaiting'] = 'winners'
+        user_awaiting[user_id] = 'winners'
 
     elif setting == "duration":
         await query.edit_message_text(
@@ -583,8 +583,7 @@ async def handle_giveaway_setting(query, user_id: int, data: str):
             reply_markup=get_back_keyboard("create_giveaway"),
             parse_mode=ParseMode.HTML
         )
-        context = query.get_bot().get_context()
-        context.user_data['awaiting'] = 'duration'
+        user_awaiting[user_id] = 'duration'
 
     elif setting == "channel":
         channels = db.get_channels()
@@ -756,8 +755,7 @@ async def start_add_channel(query, user_id: int):
         reply_markup=get_back_keyboard("admin_channels"),
         parse_mode=ParseMode.HTML
     )
-    context = query.get_bot().get_context()
-    context.user_data['awaiting'] = 'add_channel'
+    user_awaiting[user_id] = 'add_channel'
 
 
 async def check_channel_admin(query, channel_id: int):
@@ -834,8 +832,7 @@ async def start_broadcast(query, user_id: int):
         reply_markup=get_back_keyboard("admin_panel"),
         parse_mode=ParseMode.HTML
     )
-    context = query.get_bot().get_context()
-    context.user_data['awaiting'] = 'broadcast_message'
+    user_awaiting[user_id] = 'broadcast_message'
 
 
 async def confirm_broadcast(query, user_id: int, target: str):
@@ -895,7 +892,7 @@ async def execute_broadcast(bot, user_id: int, message: str, target: str):
 async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle text messages for conversation states"""
     user = update.effective_user
-    awaiting = context.user_data.get('awaiting')
+    awaiting = user_awaiting.get(user.id)
 
     if not awaiting:
         return
@@ -907,7 +904,7 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text("❌ Приз слишком длинный (макс. 200 символов)")
             return
         giveaway_drafts[user.id]['prize'] = text
-        context.user_data['awaiting'] = None
+        user_awaiting.pop(user.id, None)
         await update.message.reply_text("✅ Приз сохранён", reply_markup=get_giveaway_creation_keyboard())
 
     elif awaiting == 'description':
@@ -917,7 +914,7 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text("❌ Описание слишком длинное (макс. 1000 символов)")
             return
         giveaway_drafts[user.id]['description'] = text
-        context.user_data['awaiting'] = None
+        user_awaiting.pop(user.id, None)
         await update.message.reply_text("✅ Описание сохранено", reply_markup=get_giveaway_creation_keyboard())
 
     elif awaiting == 'winners':
@@ -926,7 +923,7 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not 1 <= count <= MAX_WINNERS:
                 raise ValueError
             giveaway_drafts[user.id]['winners_count'] = count
-            context.user_data['awaiting'] = None
+            user_awaiting.pop(user.id, None)
             await update.message.reply_text("✅ Количество победителей сохранено", reply_markup=get_giveaway_creation_keyboard())
         except ValueError:
             await update.message.reply_text(f"❌ Введите число от 1 до {MAX_WINNERS}")
@@ -938,7 +935,7 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not MIN_GIVEAWAY_DURATION_MINUTES <= minutes <= max_minutes:
                 raise ValueError
             giveaway_drafts[user.id]['duration_minutes'] = minutes
-            context.user_data['awaiting'] = None
+            user_awaiting.pop(user.id, None)
             await update.message.reply_text("✅ Длительность сохранена", reply_markup=get_giveaway_creation_keyboard())
         except ValueError:
             await update.message.reply_text(f"❌ Введите минуты от {MIN_GIVEAWAY_DURATION_MINUTES} до {max_minutes}")
@@ -987,12 +984,12 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
         db.add_channel(channel_id, channel_username, channel_title, user.id, True)
-        context.user_data['awaiting'] = None
+        user_awaiting.pop(user.id, None)
         await update.message.reply_text(f"✅ Канал @{channel_username or channel_id} добавлен!", reply_markup=get_admin_keyboard())
 
     elif awaiting == 'broadcast_message':
         broadcast_data[user.id]['message'] = text
-        context.user_data['awaiting'] = None
+        user_awaiting.pop(user.id, None)
         keyboard = get_broadcast_keyboard()
         await update.message.reply_text(
             format_broadcast_confirm(0, 'all').replace("📝 Сообщение будет отправлено: <b>всем пользователям</b>", ""),
