@@ -695,6 +695,7 @@ async def confirm_create_giveaway(query, user_id: int):
     giveaway_drafts.pop(user_id, None)
 
     # Post to channel if specified
+    channel_posted = False
     if giveaway['channel_id']:
         try:
             text = format_giveaway(giveaway)
@@ -706,11 +707,24 @@ async def confirm_create_giveaway(query, user_id: int):
                 parse_mode=ParseMode.HTML
             )
             db.update_giveaway(giveaway_id, message_id=msg.message_id)
+            channel_posted = True
         except Exception as e:
             logger.error(f"Failed to post to channel: {e}")
 
+    # Build response text with channel posting status
+    response_text = format_giveaway_created(giveaway)
+    if giveaway['channel_id']:
+        if channel_posted:
+            response_text += "\n\n✅ <b>Розыгрыш опубликован в канале!</b>"
+        else:
+            response_text += (
+                "\n\n⚠️ <b>Не удалось опубликовать в канале.</b>\n"
+                "Проверьте: бот должен быть админом в канале с правом \"Отправка сообщений\".\n"
+                "Можете опубликовать вручную: /admin → Управление каналами."
+            )
+    
     await query.edit_message_text(
-        format_giveaway_created(giveaway),
+        response_text,
         reply_markup=get_main_keyboard(user_id),
         parse_mode=ParseMode.HTML
     )
