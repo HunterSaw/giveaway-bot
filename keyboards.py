@@ -152,6 +152,7 @@ def get_channel_management_keyboard() -> InlineKeyboardMarkup:
         title = ch['channel_title'] or ch['channel_username'] or f"ID: {ch['channel_id']}"
         keyboard.append([InlineKeyboardButton(f"{title}{admin_mark}", callback_data=f"admin_channel:{ch['channel_id']}")])
     keyboard.append([InlineKeyboardButton("➕ Добавить канал", callback_data="add_channel")])
+    keyboard.append([InlineKeyboardButton("➕ Добавить бота в канал", callback_data="show_add_bot_button")])
     keyboard.append([InlineKeyboardButton("🔙 Админ-панель", callback_data="admin_panel")])
     return InlineKeyboardMarkup(keyboard)
 
@@ -220,4 +221,16 @@ def get_pagination_keyboard(current_page: int, total_pages: int, base_callback: 
         nav.append(InlineKeyboardButton("▶️", callback_data=f"{base_callback}:{current_page+1}"))
     keyboard.append(nav)
     keyboard.append([InlineKeyboardButton("🔙 Назад", callback_data="main_menu")])
+    return InlineKeyboardMarkup(keyboard)
+
+
+def get_add_bot_to_channel_keyboard() -> InlineKeyboardMarkup:
+    """Keyboard with button to add bot to channel"""
+    keyboard = [
+        [InlineKeyboardButton(
+            "➕ Добавить бота в канал",
+            url="https://t.me/hsgiveaway_bot?startchannel=true"
+        )],
+        [InlineKeyboardButton("🔙 Назад", callback_data="admin_channels")],
+    ]
     return InlineKeyboardMarkup(keyboard)

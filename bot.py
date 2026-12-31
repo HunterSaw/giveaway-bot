@@ -228,6 +228,17 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data == "admin_channels":
         await show_admin_channels(query)
 
+    elif data == "show_add_bot_button":
+        await query.edit_message_text(
+            "📢 <b>Добавить бота в канал</b>\n\n"
+            "Нажмите кнопку ниже, чтобы открыть Telegram и добавить бота "
+            "как администратора в ваш канал.\n\n"
+            "После добавления вернитесь сюда и нажмите "
+            "\"🔄 Проверить права бота\" для канала.",
+            reply_markup=get_add_bot_to_channel_keyboard(),
+            parse_mode=ParseMode.HTML
+        )
+
     elif data == "admin_stats":
         await query.edit_message_text(
             format_admin_stats(),
