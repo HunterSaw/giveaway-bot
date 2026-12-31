@@ -3,7 +3,7 @@ import asyncio
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any
 
-from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton, ChatMember
+from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton, ChatMember, MessageOriginChannel
 from telegram.ext import (
     Application, CommandHandler, CallbackQueryHandler, MessageHandler,
     ConversationHandler, ContextTypes, filters
@@ -974,7 +974,15 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         channel_username = None
         channel_title = None
 
-        if update.message.forward_from_chat:
+        # Handle forwarded messages (v20+ uses forward_origin)
+        if update.message.forward_origin and isinstance(update.message.forward_origin, MessageOriginChannel):
+            chat = update.message.forward_origin.chat
+            if chat.type == 'channel':
+                channel_id = chat.id
+                channel_username = chat.username
+                channel_title = chat.title
+        # Fallback for older updates
+        elif update.message.forward_from_chat:
             chat = update.message.forward_from_chat
             if chat.type == 'channel':
                 channel_id = chat.id
@@ -1021,7 +1029,15 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         channel_username = None
         channel_title = None
 
-        if update.message.forward_from_chat:
+        # Handle forwarded messages (v20+ uses forward_origin)
+        if update.message.forward_origin and isinstance(update.message.forward_origin, MessageOriginChannel):
+            chat = update.message.forward_origin.chat
+            if chat.type == 'channel':
+                channel_id = chat.id
+                channel_username = chat.username
+                channel_title = chat.title
+        # Fallback for older updates
+        elif update.message.forward_from_chat:
             chat = update.message.forward_from_chat
             if chat.type == 'channel':
                 channel_id = chat.id
