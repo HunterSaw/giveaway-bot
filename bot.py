@@ -611,11 +611,17 @@ async def handle_giveaway_setting(query, user_id: int, data: str):
         
         # Add button to add custom channel
         keyboard.append([InlineKeyboardButton("➕ Добавить свой канал", callback_data="add_custom_channel")])
+        # Add button to add bot to channel (for regular users)
+        keyboard.append([InlineKeyboardButton(
+            "🤖 Добавить бота в канал",
+            url="https://t.me/hsgiveaway_bot?startchannel=true"
+        )])
         keyboard.append([InlineKeyboardButton("🔙 Назад", callback_data="create_giveaway")])
         
         text = "📢 <b>Выберите канал для публикации:</b>\n\n"
         if not channels:
-            text += "ℹ️ У вас пока нет сохранённых каналов. Нажмите кнопку ниже, чтобы добавить свой."
+            text += "ℹ️ У вас пока нет сохранённых каналов. Нажмите кнопку ниже, чтобы добавить свой.\n\n"
+        text += "💡 <i>Сначала добавьте бота админом в канал через кнопку ниже.</i>"
         await query.edit_message_text(
             text,
             reply_markup=InlineKeyboardMarkup(keyboard),
@@ -648,11 +654,20 @@ async def start_add_custom_channel(query, user_id: int):
         await query.answer("Сессия истекла", show_alert=True)
         return
     
+    keyboard = [
+        [InlineKeyboardButton(
+            "🤖 Добавить бота в канал",
+            url="https://t.me/hsgiveaway_bot?startchannel=true"
+        )],
+        [InlineKeyboardButton("🔙 Назад", callback_data="set_channel")],
+    ]
+    
     await query.edit_message_text(
         "📢 <b>Добавление вашего канала</b>\n\n"
-        "Перешлите любое сообщение из канала <b>или</b> введите @username канала.\n\n"
+        "1. Сначала <b>добавьте бота админом</b> в канал через кнопку ниже\n"
+        "2. Затем перешлите любое сообщение из канала <b>или</b> введите @username канала\n\n"
         "⚠️ <b>Важно:</b> Бот должен быть администратором в канале с правом \"Отправка сообщений\".",
-        reply_markup=get_back_keyboard("create_giveaway"),
+        reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode=ParseMode.HTML
     )
     user_awaiting[user_id] = 'add_custom_channel'
