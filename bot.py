@@ -981,8 +981,8 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 channel_id = chat.id
                 channel_username = chat.username
                 channel_title = chat.title
-        # Fallback for older updates
-        elif update.message.forward_from_chat:
+        # Fallback for older updates - safely check attribute existence
+        elif getattr(update.message, 'forward_from_chat', None):
             chat = update.message.forward_from_chat
             if chat.type == 'channel':
                 channel_id = chat.id
@@ -1036,8 +1036,8 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 channel_id = chat.id
                 channel_username = chat.username
                 channel_title = chat.title
-        # Fallback for older updates
-        elif update.message.forward_from_chat:
+        # Fallback for older updates - safely check attribute existence
+        elif getattr(update.message, 'forward_from_chat', None):
             chat = update.message.forward_from_chat
             if chat.type == 'channel':
                 channel_id = chat.id
