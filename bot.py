@@ -283,6 +283,10 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         channel_id = int(data.split(":")[1])
         await remove_channel(query, channel_id)
 
+    elif data.startswith("select_channel:"):
+        channel_id = int(data.split(":")[1])
+        await handle_channel_selection(query, user.id, channel_id)
+
     # Broadcast
     elif data.startswith("broadcast_confirm:"):
         target = data.split(":")[1]
