@@ -536,6 +536,7 @@ async def share_giveaway(query, giveaway_id: int):
 # Giveaway creation flow
 async def start_giveaway_creation(query, user_id: int):
     """Start giveaway creation"""
+    await query.answer()
     giveaway_drafts[user_id] = {
         'prize': None,
         'description': '',
@@ -604,10 +605,25 @@ async def handle_giveaway_setting(query, user_id: int, data: str):
         user_awaiting[user_id] = 'duration'
 
     elif setting == "channel":
-        channels = db.get_channels()
+        # Get user's channels first, then other channels
+        user_channels = db.get_channels(active_only=True, user_id=user_id)
+        other_channels = db.get_channels(active_only=True)
+        # Filter out user's channels from other_channels
+        user_channel_ids = {ch['channel_id'] for ch in user_channels}
+        other_channels = [ch for ch in other_channels if ch['channel_id'] not in user_channel_ids]
+        
         keyboard = []
-        for ch in channels:
-            keyboard.append([InlineKeyboardButton(ch['channel_title'] or f"@{ch['channel_username']}", callback_data=f"select_channel:{ch['channel_id']}")])
+        if user_channels:
+            keyboard.append([InlineKeyboardButton("📁 Ваши каналы:", callback_data="noop")])
+            for ch in user_channels:
+                title = ch['channel_title'] or f"@{ch['channel_username']}"
+                keyboard.append([InlineKeyboardButton(f"✅ {title}", callback_data=f"select_channel:{ch['channel_id']}")])
+        
+        if other_channels:
+            if user_channels:
+                keyboard.append([InlineKeyboardButton("📂 Другие каналы:", callback_data="noop")])
+            for ch in other_channels:
+                keyboard.append([InlineKeyboardButton(ch['channel_title'] or f"@{ch['channel_username']}", callback_data=f"select_channel:{ch['channel_id']}")])
         
         # Add button to add custom channel
         keyboard.append([InlineKeyboardButton("➕ Добавить свой канал", callback_data="add_custom_channel")])
@@ -619,8 +635,10 @@ async def handle_giveaway_setting(query, user_id: int, data: str):
         keyboard.append([InlineKeyboardButton("🔙 Назад", callback_data="create_giveaway")])
         
         text = "📢 <b>Выберите канал для публикации:</b>\n\n"
-        if not channels:
+        if not user_channels and not other_channels:
             text += "ℹ️ У вас пока нет сохранённых каналов. Нажмите кнопку ниже, чтобы добавить свой.\n\n"
+        elif user_channels:
+            text += "💡 Ваши сохранённые каналы отображаются сверху.\n\n"
         text += "💡 <i>Сначала добавьте бота админом в канал через кнопку ниже.</i>"
         await query.edit_message_text(
             text,
@@ -1114,7 +1132,10 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text("❌ Не удалось проверить права бота")
             return
 
-        # Save to current giveaway draft (not to database permanently)
+        # Save channel to database for this user (so it appears in their list next time)
+        db.add_channel(channel_id, channel_username, channel_title, user.id, True)
+
+        # Save to current giveaway draft
         draft = giveaway_drafts.get(user.id)
         if draft:
             draft['channel_id'] = channel_id

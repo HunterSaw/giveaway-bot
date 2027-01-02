@@ -365,14 +365,22 @@ class Database:
                 logger.error(f"Error adding channel: {e}")
                 return False
 
-    def get_channels(self, active_only: bool = True) -> List[Dict]:
+    def get_channels(self, active_only: bool = True, user_id: int = None) -> List[Dict]:
+        """Get channels, optionally filtered by user who added them"""
         with self.get_connection() as conn:
             cursor = conn.cursor()
             query = "SELECT * FROM channels"
+            params = []
+            conditions = []
             if active_only:
-                query += " WHERE is_active = 1"
+                conditions.append("is_active = 1")
+            if user_id is not None:
+                conditions.append("added_by = ?")
+                params.append(user_id)
+            if conditions:
+                query += " WHERE " + " AND ".join(conditions)
             query += " ORDER BY created_at DESC"
-            cursor.execute(query)
+            cursor.execute(query, params)
             return [dict(row) for row in cursor.fetchall()]
 
     def remove_channel(self, channel_id: int) -> bool:
